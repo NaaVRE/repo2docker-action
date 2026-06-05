@@ -176,12 +176,12 @@ fi
 # directory can contain any R, Python, bash script, or notebook.
 # Tests are failed if the script or notebook returns with a non-zero status.
 declare -a test_scripts_dirs=(
-  "${PWD}/binder/test-scripts"
-  "${PWD}/.binder/test-scripts"
-  "${PWD}/test-scripts"
+  "binder/test-scripts"
+  ".binder/test-scripts"
+  "test-scripts"
 )
 for test_scripts_dir in "${test_scripts_dirs[@]}"; do
-  if [ -d "${test_scripts_dir}" ]; then
+  if [ -d "${PWD}/${test_scripts_dir}" ]; then
     echo "::group::Run test scripts found in ${test_scripts_dir}/"
     # We pass in bash that is run inside the built container, so watch out for quoting.
     docker run -u 1000 -w ${REPO_DIR} \
@@ -195,7 +195,7 @@ for test_scripts_dir in "${test_scripts_dirs[@]}"; do
           echo -e "\nRunning ${file} with ${cmd}"
           ${cmd} "${file}"
           if [ $? -ne 0 ]; then
-            echo "::error file=${file##'"${PWD}/"'}::Test script failed"
+            echo "::error file=${file}::Test script failed"
             return_code=1
           fi
         }
