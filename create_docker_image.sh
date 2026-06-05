@@ -170,6 +170,81 @@ if [ -d "${PWD}/image-tests" ]; then
     echo "::endgroup::"
 fi
 
+# If a directory named test-scripts exists in binder/, .binder/ or at repo
+# root, run the scripts that it contains on the build image.
+# Unlike the image-tests directory which uses pytest, the test-scripts
+# directory can contain any R, Python, bash script, or notebook.
+# Tests are failed if the script or notebook returns with a non-zero status.
+declare -a test_scripts_dirs=(
+  "${PWD}/binder/test-scripts"
+  "${PWD}/.binder/test-scripts"
+  "${PWD}/test-scripts"
+)
+for test_scripts_dir in "${test_scripts_dirs[@]}"; do
+  if [ -d "${test_scripts_dir}" ]; then
+    echo "::group::Run test scripts found in ${test_scripts_dir}/"
+    # We pass in bash that is run inside the built container, so watch out for quoting.
+    docker run -u 1000 -w ${REPO_DIR} \
+        ${SHA_NAME} /bin/bash -c '
+        tests_dir="'"${test_scripts_dir}"'"
+        return_code=0
+
+        run_test() {
+          cmd="$1"
+          file="$2"
+          echo -e "\nRunning ${file} with ${cmd}"
+          ${cmd} "${file}"
+          if [ $? -ne 0 ]; then
+            echo "::error file=${file##'"${PWD}/"'}::Test script failed"
+            return_code=1
+          fi
+        }
+
+        find "${tests_dir}" -iname '\''*.sh'\'' | while read test_file; do
+          run_test bash "${test_file}"
+        done
+
+        find "${tests_dir}" -iname '\''*.py'\'' | while read test_file; do
+          run_test python "${test_file}"
+        done
+
+        find "${tests_dir}" -iname '\''*.R'\'' | while read test_file; do
+          run_test Rscript "${test_file}"
+        done
+
+        find "${tests_dir}" -iname '\''*.ipynb'\'' | while read test_file; do
+          # set the kernel to the one installed by repo2docker based on the
+          # notebook language
+          kernel_language="$(jq -r .metadata.kernelspec.language "${test_file}")"
+          case "$kernel_language" in
+            "python")
+              kernel_name="python3"
+              ;;
+            "R")
+              kernel_name="ir"
+              ;;
+            "julia")
+              # auto-detect julia kernel (julia-x.y)
+              kernel_name="$(jupyter-kernelspec list | grep julia | awk '\''{print $1}'\'')"
+              ;;
+            *)
+              echo "Unsupported language for ${test_file}: ${kernel_language}"
+              exit 1
+              ;;
+          esac
+          run_test "jupyter-execute --kernel_name=${kernel_name}" "${test_file}"
+        done
+
+        if [ $return_code -ne 0 ]; then
+          echo "::error::Some test scripts failed"
+        fi
+        exit $return_code
+    '
+    echo "::endgroup::"
+    break
+  fi
+done
+
 if [ "$INPUT_NO_PUSH" = "false" ]; then
     echo "::group::Pushing ${SHA_NAME}"
 
