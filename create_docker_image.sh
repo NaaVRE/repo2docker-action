@@ -187,32 +187,33 @@ for test_scripts_dir in "${test_scripts_dirs[@]}"; do
     docker run -u 1000 -w ${REPO_DIR} \
         ${SHA_NAME} /bin/bash -c '
         tests_dir="'"${test_scripts_dir}"'"
-        return_code=0
+        failed=0
 
         run_test() {
           cmd="$1"
           file="$2"
           echo -e "\nRunning ${file} with ${cmd}"
           ${cmd} "${file}"
-          if [ $? -ne 0 ]; then
-            echo "::error file=${file}::Test script failed"
-            return_code=1
+          ret=$?
+          if [ $ret -ne 0 ]; then
+            echo "::error file=${file}::Test script failed: ${file}"
           fi
+          return $ret
         }
 
-        find "${tests_dir}" -iname '\''*.sh'\'' | while read test_file; do
-          run_test bash "${test_file}"
+        for test_file in $(find "${tests_dir}" -iname '\''*.sh'\''); do
+          run_test bash "${test_file}" || failed=1
         done
 
-        find "${tests_dir}" -iname '\''*.py'\'' | while read test_file; do
-          run_test python "${test_file}"
+        for test_file in $(find "${tests_dir}" -iname '\''*.py'\''); do
+          run_test python "${test_file}" || failed=1
         done
 
-        find "${tests_dir}" -iname '\''*.R'\'' | while read test_file; do
-          run_test Rscript "${test_file}"
+        for test_file in $(find "${tests_dir}" -iname '\''*.R'\''); do
+          run_test Rscript "${test_file}" || failed=1
         done
 
-        find "${tests_dir}" -iname '\''*.ipynb'\'' | while read test_file; do
+        for test_file in $(find "${tests_dir}" -iname '\''*.ipynb'\''); do
           # set the kernel to the one installed by repo2docker based on the
           # notebook language
           kernel_language="$(jq -r .metadata.kernelspec.language "${test_file}")"
@@ -232,13 +233,13 @@ for test_scripts_dir in "${test_scripts_dirs[@]}"; do
               exit 1
               ;;
           esac
-          run_test "jupyter-execute --kernel_name=${kernel_name}" "${test_file}"
+          run_test "jupyter-execute --kernel_name=${kernel_name}" "${test_file}" || failed=1
         done
 
-        if [ $return_code -ne 0 ]; then
+        if [ $failed -ne 0 ]; then
           echo "::error::Some test scripts failed"
+          exit 1
         fi
-        exit $return_code
     '
     echo "::endgroup::"
     break
