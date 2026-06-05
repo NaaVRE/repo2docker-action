@@ -201,19 +201,19 @@ for test_scripts_dir in "${test_scripts_dirs[@]}"; do
           return $ret
         }
 
-        for test_file in $(find "${tests_dir}" -iname '\''*.sh'\''); do
+        while IFS= read -r -d "" test_file; do
           run_test bash "${test_file}" || failed=1
-        done
+        done < <(find "${tests_dir}" -iname '\''*.sh'\'' -print0)
 
-        for test_file in $(find "${tests_dir}" -iname '\''*.py'\''); do
+        while IFS= read -r -d "" test_file; do
           run_test python "${test_file}" || failed=1
-        done
+        done < <(find "${tests_dir}" -iname '\''*.py'\'' -print0)
 
-        for test_file in $(find "${tests_dir}" -iname '\''*.R'\''); do
+        while IFS= read -r -d "" test_file; do
           run_test Rscript "${test_file}" || failed=1
-        done
+        done < <(find "${tests_dir}" -iname '\''*.R'\'' -print0)
 
-        for test_file in $(find "${tests_dir}" -iname '\''*.ipynb'\''); do
+        while IFS= read -r -d "" test_file; do
           # set the kernel to the one installed by repo2docker based on the
           # notebook language
           kernel_language="$(jq -r .metadata.kernelspec.language "${test_file}")"
@@ -234,7 +234,7 @@ for test_scripts_dir in "${test_scripts_dirs[@]}"; do
               ;;
           esac
           run_test "jupyter-execute --kernel_name=${kernel_name}" "${test_file}" || failed=1
-        done
+        done < <(find "${tests_dir}" -iname '\''*.ipynb'\'' -print0)
 
         if [ $failed -ne 0 ]; then
           echo "::error::Some test scripts failed"
